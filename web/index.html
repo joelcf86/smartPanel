@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>SmartPanel</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">SP</div>
+        <div class="brand-name">
+          <div class="brand-title">Mi Hogar</div>
+          <div class="brand-sub">SMART HOME</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <a class="nav-item active" href="#inicio" data-page="inicio">Inicio</a>
+        <a class="nav-item" href="#ambientes" data-page="ambientes">Ambientes</a>
+        <a class="nav-item" href="#iluminacion" data-page="iluminacion">Iluminaci&oacute;n</a>
+        <a class="nav-item" href="#clima" data-page="clima">Clima</a>
+        <a class="nav-item" href="#seguridad" data-page="seguridad">Seguridad</a>
+        <a class="nav-item" href="#camaras" data-page="camaras">C&aacute;maras</a>
+        <a class="nav-item" href="#energia" data-page="energia">Energ&iacute;a</a>
+        <a class="nav-item" href="#sensores" data-page="sensores">Sensores</a>
+        <a class="nav-item" href="#automatizaciones" data-page="automatizaciones">Automatizaciones</a>
+        <a class="nav-item" href="#configuracion" data-page="configuracion">Configuraci&oacute;n</a>
+      </nav>
+      <div class="sidebar-foot">
+        <span id="conn-status" class="status-pill status-warn">Sin conexi&oacute;n</span>
+        <div class="sidebar-server">Sistema en l&iacute;nea<br/>Servidor: NanoPi NEO3</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="greeting">
+          <h1 id="page-title">&iexcl;Hola, Joel!</h1>
+          <p id="page-subtitle">Control y monitoreo de tu hogar</p>
+        </div>
+        <div class="topbar-right">
+          <div class="clock" id="clock">--:--</div>
+          <div class="date" id="date">--</div>
+        </div>
+      </header>
+
+      <section class="content" id="content">
+        <!-- Rendered by app.js -->
+      </section>
+    </main>
+  </div>
+  <script src="assets/js/app.js?v=20261209f"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Env / secrets
+.env
+*.env.local
+*.secret
+secrets/
+*_password*
+*.key
+*.pem
+
+# Runtime data (do not commit)
+homeassistant/configuration/home-assistant_v2.db*
+homeassistant/configuration/.storage/
+homeassistant/configuration/backups/
+mosquitto/data/
+mosquitto/log/
+backups/*.tar*
+backups/*.db*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node (only if ever used for tooling; not runtime target)
+node_modules/
+dist/

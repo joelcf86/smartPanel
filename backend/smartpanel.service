@@ -1,0 +1,16 @@
+[Unit]
+Description=SmartPanel web/backend (iOS 9 dashboard)
+After=network-online.target mosquitto.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/smartpanel
+ExecStart=/usr/bin/python3 /opt/smartpanel/backend/server.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

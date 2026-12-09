@@ -1,0 +1,28 @@
+# SmartPanel - Docker Compose (DRAFT, NO DEPLOYED)
+# Target device: NanoPi NEO3 (Debian 13 arm64), path: /opt/smartpanel/
+# Status: draft for Phase 2 validation. Do NOT run until swap/docker are verified
+# and coexistence with Nexo is confirmed.
+
+services:
+  homeassistant:
+    container_name: smartpanel-homeassistant
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    stop_grace_period: 60s
+    privileged: true
+    network_mode: host
+    environment:
+      - TZ=${TZ:-America/Mexico_City}
+      # Uncomment only if jemalloc page-size error appears on this ARM64 board:
+      # - DISABLE_JEMALLOC=true
+    volumes:
+      - ${HA_CONFIG_DIR:-/opt/smartpanel/homeassistant/configuration}:/config
+      - /run/dbus:/run/dbus:ro
+
+  # NOTE: Mosquitto is already installed on the NanoPi host (127.0.0.1:1883)
+  # and used by Nexo. Reuse the existing broker for MVP.
+  # Do NOT start a second mosquitto on port 1883.
+  # If isolation is needed later, add a separate container on a different port.
+
+  # smartpanel-web: planned (Phase 3). Lightweight static/API server on :8080.
+  # Implemented after HA is validated.
