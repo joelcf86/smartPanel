@@ -140,4 +140,4 @@ Esto es clave para que funcione bien en Safari de iPad mini 1.
 
 ## Licencia
 
-Pendiente de definir.
+Este proyecto está bajo licencia [MIT](LICENSE).
