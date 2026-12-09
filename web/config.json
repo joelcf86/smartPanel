@@ -39,7 +39,7 @@
     { "icon": "&#8943;", "label": "M\u00e1s", "page": "configuracion" }
   ],
   "sceneDefs": [
-    { "label": "Noche", "cls": "moon", "icon": "&#9790;", "key": "noche" },
+    { "label": "Dormir", "cls": "moon", "icon": "&#9790;", "key": "dormir" },
     { "label": "D\u00eda", "cls": "sun", "icon": "&#9788;", "key": "dia" },
     { "label": "Cine", "cls": "film", "icon": "&#9654;", "key": "cine" },
     { "label": "Salir", "cls": "out", "icon": "&#10140;", "key": "salir" }
