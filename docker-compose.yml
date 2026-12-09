@@ -1,7 +1,6 @@
-# SmartPanel - Docker Compose (DRAFT, NO DEPLOYED)
+# SmartPanel - Docker Compose
 # Target device: NanoPi NEO3 (Debian 13 arm64), path: /opt/smartpanel/
-# Status: draft for Phase 2 validation. Do NOT run until swap/docker are verified
-# and coexistence with Nexo is confirmed.
+# Home Assistant container with bridge networking for isolation.
 
 services:
   homeassistant:
@@ -10,7 +9,9 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
     privileged: true
-    network_mode: host
+    network_mode: bridge
+    ports:
+      - "8123:8123"
     environment:
       - TZ=${TZ:-America/Mexico_City}
       # Uncomment only if jemalloc page-size error appears on this ARM64 board:
@@ -18,11 +19,17 @@ services:
     volumes:
       - ${HA_CONFIG_DIR:-/opt/smartpanel/homeassistant/configuration}:/config
       - /run/dbus:/run/dbus:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
 
   # NOTE: Mosquitto is already installed on the NanoPi host (127.0.0.1:1883)
   # and used by Nexo. Reuse the existing broker for MVP.
   # Do NOT start a second mosquitto on port 1883.
   # If isolation is needed later, add a separate container on a different port.
 
-  # smartpanel-web: planned (Phase 3). Lightweight static/API server on :8080.
+  # smartpanel-web: lightweight static/API server on :8080 (systemd service, not containerized in MVP)
   # Implemented after HA is validated.

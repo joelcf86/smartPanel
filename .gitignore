@@ -1,34 +1,54 @@
-# OS / editor
-.DS_Store
-Thumbs.db
-*.swp
-*.swo
-.vscode/
-.idea/
-
-# Env / secrets
+# Environment & secrets
 .env
-*.env.local
-*.secret
-secrets/
-*_password*
+*.env
 *.key
 *.pem
-
-# Runtime data (do not commit)
-homeassistant/configuration/home-assistant_v2.db*
-homeassistant/configuration/.storage/
-homeassistant/configuration/backups/
-mosquitto/data/
-mosquitto/log/
-backups/*.tar*
-backups/*.db*
+*.crt
 
 # Python
 __pycache__/
 *.pyc
-.venv/
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
 
-# Node (only if ever used for tooling; not runtime target)
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE/Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Backups & data
+backups/
+*.backup
+*.bak
+
+# Docker
+docker-compose.override.yml
+
+# Home Assistant config (contains secrets)
+homeassistant/configuration/.storage/
+homeassistant/configuration/secrets.yaml
+homeassistant/configuration/*.key
+
+# Node (if ever added)
 node_modules/
 dist/
+build/
+
+# Temporary files
+*.tmp
+*.temp

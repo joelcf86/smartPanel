@@ -1,4 +1,4 @@
-/* SmartPanel - Dark Tech / iOS 9 compatible (floats/percent widths, no grid, no css vars) */
+/* SmartPanel - Dark Tech / iOS 9 compatible (floats/percent widths, flexbox with -webkit-, no grid, no css vars) */
 html, body { margin:0; padding:0; width:100%; height:100%; background:#071522; color:#F4F7FB; font-family: Helvetica, Arial, sans-serif; }
 * { -webkit-box-sizing:border-box; box-sizing:border-box; }
 a { color:inherit; text-decoration:none; }
@@ -6,7 +6,43 @@ img { border:0; }
 
 .app { position:relative; width:100%; height:100%; min-height:600px; overflow:hidden; background:#071522; }
 
-/* Sidebar */
+/* ==========================================================================
+   Utility / Base Classes (DRY)
+   ========================================================================== */
+.panel, .card {
+  background:#102A40;
+  background:rgba(20,52,82,0.58);
+  border:1px solid rgba(120,210,255,0.28);
+  border-radius:14px;
+  overflow:visible;
+  -webkit-box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06);
+}
+
+.panel-shallow {
+  background:#0d2034;
+  background:rgba(20,52,82,0.55);
+  border:1px solid rgba(120,210,255,0.24);
+  border-radius:12px;
+  -webkit-box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12);
+}
+
+.clear { clear:both; }
+.muted { color:#8FA8BD; font-size:12px; }
+
+/* Flexbox helpers (with -webkit- for iOS 9) */
+.flex { display:-webkit-box; display:-webkit-flex; display:flex; }
+.flex-wrap { -webkit-flex-wrap:wrap; flex-wrap:wrap; }
+.flex-1 { -webkit-box-flex:1; -webkit-flex:1; flex:1; }
+.flex-auto { -webkit-flex:0 0 auto; flex:0 0 auto; }
+.items-center { -webkit-box-align:center; -webkit-align-items:center; align-items:center; }
+.justify-between { -webkit-box-pack:justify; -webkit-justify-content:space-between; justify-content:space-between; }
+.justify-center { -webkit-box-pack:center; -webkit-justify-content:center; justify-content:center; }
+
+/* ==========================================================================
+   Sidebar
+   ========================================================================== */
 .sidebar { position:absolute; left:0; top:0; bottom:0; width:18%; min-width:170px; max-width:210px; background:#091c2d; background:rgba(9,28,45,0.92); border-right:1px solid rgba(120,190,255,0.12); overflow-y:auto; -webkit-overflow-scrolling:touch; }
 .brand { padding:16px 14px 12px 14px; border-bottom:1px solid #18344d; }
 .brand-mark { display:inline-block; width:38px; height:38px; line-height:38px; text-align:center; border-radius:10px; background:#0f2f4a; color:#00CFFF; font-weight:bold; font-size:14px; vertical-align:middle; border:1px solid #1f5f86; }
@@ -24,7 +60,9 @@ img { border:0; }
 .status-err { background:#3a1616; color:#ff8a8a; }
 .sidebar-server { font-size:10px; color:#6f8aa1; margin-top:8px; line-height:1.4; }
 
-/* Main */
+/* ==========================================================================
+   Main
+   ========================================================================== */
 .main { position:absolute; left:18%; right:0; top:0; bottom:0; min-width:0; }
 @media screen and (max-width: 1100px) { .main { left:190px; } }
 .topbar { min-height:72px; padding:12px 18px; border-bottom:1px solid #18344d; background:#0a1a2a; overflow:hidden; }
@@ -38,11 +76,9 @@ img { border:0; }
 /* Content: fill remaining height, allow scroll only if truly needed on tiny viewports */
 .content { position:absolute; top:72px; left:0; right:0; bottom:0; padding:10px 12px; overflow:auto; -webkit-overflow-scrolling:touch; }
 
-.card { background:#102A40; background:rgba(20,52,82,0.58); border:1px solid rgba(120,210,255,0.28); border-radius:14px; overflow:visible; -webkit-box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06); box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06); }
-.muted { color:#8FA8BD; font-size:12px; }
-.clear { clear:both; }
-
-/* Top info row */
+/* ==========================================================================
+   Top info row - responsive
+   ========================================================================== */
 .top-cards { overflow:hidden; margin-bottom:10px; }
 .weather-card { float:left; width:64.5%; min-height:104px; padding:10px 14px; position:relative; overflow:hidden; }
 .interior-card { float:right; width:34%; min-height:104px; padding:10px 14px; }
@@ -63,9 +99,11 @@ img { border:0; }
 .in-box-label { font-size:10px; color:#8FA8BD; text-transform:uppercase; }
 .in-box-val { font-size:17px; color:#F4F7FB; margin-top:3px; }
 
-/* Rooms */
+/* ==========================================================================
+   Rooms - responsive grid
+   ========================================================================== */
 .rooms { overflow:hidden; margin-bottom:10px; }
-.room-card { float:left; width:23.8%; margin-right:1.6%; min-height:210px; background:rgba(20,52,82,0.58); border:1px solid rgba(120,210,255,0.28); border-radius:14px; overflow:visible; position:relative; -webkit-box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06); box-shadow: 0 10px 28px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(0,207,255,0.06); }
+.room-card { float:left; width:23.8%; margin-right:1.6%; min-height:210px; }
 .room-card.last { margin-right:0; }
 .room-photo { height:96px; background:#183a57; position:relative; overflow:hidden; border-radius:13px 13px 0 0; }
 .room-photo img { width:100%; height:100%; display:block; }
@@ -91,7 +129,9 @@ img { border:0; }
 .bright-slider::-webkit-slider-runnable-track { height:6px; background:#1a344d; border-radius:3px; }
 .bright-slider::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:10px; background:#FFD21F; border:2px solid #fff0b3; cursor:pointer; margin-top:-7px; }
 
-/* Bottom modules */
+/* ==========================================================================
+   Bottom modules - responsive grid
+   ========================================================================== */
 .modules { overflow:hidden; margin-bottom:10px; }
 .module { float:left; width:23.8%; margin-right:1.6%; min-height:160px; padding:10px 12px; }
 .module.last { margin-right:0; }
@@ -138,13 +178,89 @@ img { border:0; }
 .scene-lbl { font-size:11px; color:#D7E8F7; margin-top:6px; }
 
 /* Quick access bar */
-.quickbar { min-height:58px; background:#0d2034; background:rgba(20,52,82,0.55); border:1px solid rgba(120,210,255,0.24); border-radius:12px; overflow:hidden; padding:6px 6px; -webkit-box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12); box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12); }
+.quickbar { min-height:58px; background:#0d2034; background:rgba(20,52,82,0.55); border:1px solid rgba(120,210,255,0.24); border-radius:12px; -webkit-box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12); box-shadow: 0 8px 22px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.12); }
 .quick-item { float:left; width:14.28%; text-align:center; padding:6px 0; cursor:pointer; }
 .quick-ic { font-size:18px; color:#00CFFF; line-height:1; }
 .quick-lbl { font-size:11px; color:#8FA8BD; margin-top:5px; }
 .quick-item:active .quick-lbl { color:#F4F7FB; }
 
-/* Narrow/tablet safeguard */
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+
+/* Tablet / narrow desktop (<= 1024px) */
+@media screen and (max-width: 1024px) {
+  .greeting h1 { font-size:24px; }
+  .topbar-right .clock { font-size:28px; }
+  .wx-temp { font-size:34px; }
+  .in-temp { font-size:30px; }
+  .room-card { min-height:200px; }
+  .room-photo { height:84px; }
+
+  /* Stack top cards */
+  .weather-card { width:100%; float:none; margin-bottom:10px; }
+  .interior-card { width:100%; float:none; }
+
+  .wx-left { width:50%; }
+  .wx-right { width:50%; }
+
+  .in-box { width:48%; }
+}
+
+/* Mobile / very narrow (<= 768px) */
+@media screen and (max-width: 768px) {
+  .sidebar { width:100%; min-width:0; max-width:none; position:relative; height:auto; max-height:300px; border-right:none; border-bottom:1px solid rgba(120,190,255,0.12); }
+  .main { left:0; }
+  @media screen and (max-width: 1100px) { .main { left:0; } }
+
+  .topbar { padding:10px 12px; }
+  .greeting { float:none; max-width:100%; margin-bottom:8px; }
+  .topbar-right { float:none; max-width:100%; text-align:left; }
+
+  .content { top:auto; padding:8px 10px; position:relative; }
+
+  /* Rooms: 2 per row */
+  .room-card { width:48%; margin-right:4%; min-height:180px; }
+  .room-card:nth-child(2n) { margin-right:0; }
+  .room-card.last { margin-right:4%; }
+  .room-card:nth-last-child(-n+2) { margin-right:0; }
+  .room-photo { height:72px; }
+  .toggle { width:48px; height:28px; }
+  .toggle-knob { width:20px; height:20px; top:2px; left:2px; }
+  .toggle.on .toggle-knob { left:24px; }
+
+  /* Modules: 2 per row */
+  .module { width:48%; margin-right:4%; min-height:140px; }
+  .module:nth-child(2n) { margin-right:0; }
+  .module.last { margin-right:4%; }
+  .module:nth-last-child(-n+2) { margin-right:0; }
+
+  /* Scenes: full width */
+  .scene-btn { width:100%; margin-right:0; margin-bottom:8px; }
+  .scene-btn.r { margin-right:0; }
+
+  /* Quickbar: 4 per row */
+  .quick-item { width:25%; }
+  .quick-ic { font-size:16px; }
+  .quick-lbl { font-size:10px; }
+
+  /* Climate controls */
+  .circle-btn { width:32px; height:32px; line-height:30px; font-size:18px; }
+  .climate-target { width:44px; font-size:20px; }
+}
+
+/* Very small (<= 480px) */
+@media screen and (max-width: 480px) {
+  .room-card { width:100%; margin-right:0; margin-bottom:10px; }
+  .module { width:100%; margin-right:0; margin-bottom:10px; }
+  .quick-item { width:33.33%; }
+  .in-box { width:100%; margin-right:0; margin-bottom:8px; }
+  .in-box.last { margin-bottom:0; }
+}
+
+/* ==========================================================================
+   Narrow/tablet safeguard (legacy)
+   ========================================================================== */
 @media screen and (max-width: 1024px) {
   .greeting h1 { font-size:24px; }
   .topbar-right .clock { font-size:28px; }

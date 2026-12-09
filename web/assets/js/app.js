@@ -2,7 +2,18 @@
 (function () {
   'use strict';
 
-  var state = { page: 'inicio', connected: false, states: [], weather: null, targetTemp: 24, brightness: {}, renderedPage: '' };
+  var state = {
+    page: 'inicio',
+    connected: false,
+    states: [],
+    weather: null,
+    targetTemp: 24,
+    brightness: {},
+    renderedPage: '',
+    config: null,
+    pollingActive: false,
+    pollBackoff: 5000
+  };
 
   function $(id) { return document.getElementById(id); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -77,6 +88,7 @@
     var xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
     xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('X-SmartPanel', '1');
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4) { return; }
       var ok = xhr.status >= 200 && xhr.status < 300;
@@ -117,10 +129,9 @@
     });
   }
 
-  function roomEntities(name) {
+  function roomEntities(roomConfig) {
     var out = [];
-    var keys = { 'Sala':['sala','living','salon'], 'Cocina':['cocina','kitchen'], 'Recamara':['recamara','bedroom','habitacion','cuarto'], 'Exterior':['exterior','outside','jardin','garden','patio','entrada'] };
-    var list = keys[name] || [name.toLowerCase()];
+    var list = roomConfig.entityKeywords || [roomConfig.name.toLowerCase()];
     var domains = ['light','switch','input_boolean'], i,j,k,id,fname,arr;
     for (j=0;j<domains.length;j++) {
       arr = byDomain(domains[j]);
@@ -158,6 +169,24 @@
     if (code === 80 || code === 81 || code === 82) return 'assets/images/clima/lluvia.png';
     if (code === 95) return 'assets/images/clima/tormenta.png';
     return 'assets/images/clima/soleado.png';
+  }
+
+  // --- Brightness computation (single source of truth) ---
+  function computeBrightness(entity, storedPct) {
+    if (!entity) return 0;
+    var pct = 0;
+    if (entity.attributes && entity.attributes.brightness !== undefined && entity.attributes.brightness !== null) {
+      pct = Math.round((entity.attributes.brightness / 255) * 100);
+    } else if (storedPct !== undefined) {
+      pct = storedPct;
+      if (isOn(entity) && pct === 0) { pct = 100; }
+      if (!isOn(entity)) { pct = 0; }
+    } else if (isOn(entity)) {
+      pct = 100;
+    } else {
+      pct = 0;
+    }
+    return pct;
   }
 
   var _lastToggleId = '';
@@ -199,7 +228,6 @@
       payload.brightness_pct = pct;
       xhrPost('/api/ha/services/light/turn_on', payload, function () { window.setTimeout(poll, 900); });
     } else {
-      // input_boolean/switch: no brightness support, just turn on
       xhrPost('/api/ha/services/' + domain + '/turn_on', payload, function () { window.setTimeout(poll, 900); });
     }
   }
@@ -277,36 +305,114 @@
     }
   }
 
-  function renderHome() {
+  // --- View Model Builders ---
+  function buildHomeViewModel() {
     var temp = getTemp();
     var hum = getHumidity();
-    var lights = byDomain('light');
-    var switches = byDomain('switch');
-    var sensors = byDomain('sensor');
     var scenes = byDomain('scene');
     var sec = byDomain('binary_sensor').concat(byDomain('alarm_control_panel')).concat(byDomain('lock'));
+    var roomsConfig = (state.config && state.config.rooms) || [];
+
+    var vm = {
+      weather: state.weather,
+      weatherCity: (state.config && state.config.weatherCity) || 'Chihuahua',
+      interiorTemp: temp ? temp.state : '--',
+      interiorHumidity: hum ? hum.state : '--',
+      deviceCount: state.states.length,
+      rooms: [],
+      climate: {
+        currentTemp: temp ? temp.state : '--',
+        targetTemp: state.targetTemp
+      },
+      energy: {
+        value: '--',
+        unit: 'kWh',
+        compare: 'Sin medidor configurado',
+        bars: [16,22,14,28,34,26,42,30]
+      },
+      security: {
+        configured: sec.length > 0,
+        deviceCount: sec.length,
+        activeAlerts: 0
+      },
+      scenes: [],
+      quickAccess: (state.config && state.config.quickAccess) || []
+    };
+
+    // Security active count
+    var onSec = 0, i;
+    for (i=0;i<sec.length;i++){ if (isOn(sec[i]) || sec[i].state==='unlocked' || sec[i].state==='open') onSec++; }
+    vm.security.activeAlerts = onSec;
+
+    // Rooms
+    for (var r=0; r<roomsConfig.length; r++) {
+      var rc = roomsConfig[r];
+      var ents = roomEntities(rc);
+      var onCount = countOn(ents);
+      var main = ents.length ? ents[0] : null;
+      var storedPct = main ? state.brightness[main.entity_id] : undefined;
+      var pct = computeBrightness(main, storedPct);
+      if (main) { state.brightness[main.entity_id] = pct; }
+
+      vm.rooms.push({
+        index: r,
+        name: rc.name,
+        cls: rc.key,
+        img: rc.image,
+        fallbackColor: rc.fallbackColor,
+        hasEntities: ents.length > 0,
+        onCount: onCount,
+        mainEntityId: main ? main.entity_id : null,
+        mainIsOn: main ? isOn(main) : false,
+        brightness: pct
+      });
+    }
+
+    // Scenes
+    var sceneDefs = (state.config && state.config.sceneDefs) || [];
+    for (var si=0; si<sceneDefs.length; si++) {
+      var sd = sceneDefs[si];
+      var matched = null;
+      for (var k=0;k<scenes.length;k++) {
+        var sn = (scenes[k].entity_id + ' ' + friendly(scenes[k])).toLowerCase();
+        if (sn.indexOf(sd.key) !== -1) { matched = scenes[k]; break; }
+      }
+      vm.scenes.push({
+        label: sd.label,
+        cls: sd.cls,
+        icon: sd.icon,
+        entityId: matched ? matched.entity_id : null,
+        isLast: (si % 2 === 1)
+      });
+    }
+
+    return vm;
+  }
+
+  // --- Renderers ---
+  function renderHome(vm) {
     var html = '';
 
     // Top info cards
     html += '<div class="top-cards">';
     html += '<div class="card weather-card">';
-    var wxImg = (state.weather && state.weather.ok) ? weatherImage(state.weather.weather_code) : 'assets/images/clima/soleado.png';
+    var wxImg = (vm.weather && vm.weather.ok) ? weatherImage(vm.weather.weather_code) : 'assets/images/clima/soleado.png';
     html += '<div class="wx-photo" id="wx-photo" data-src="' + esc(wxImg) + '" style="background-image:url(\'' + esc(wxImg) + '\'); background-size:cover; background-position:center;"></div>';
     html += '<div class="wx-left">';
-    html += '<div class="wx-city">Chihuahua</div>';
-    if (state.weather && state.weather.ok) {
-      html += '<div class="wx-temp" id="wx-temp">' + esc(state.weather.temperature) + '<span class="wx-unit"> &deg;C</span></div>';
-      html += '<div class="wx-cond" id="wx-cond">' + esc(weatherText(state.weather.weather_code)) + '</div>';
+    html += '<div class="wx-city">' + esc(vm.weatherCity) + '</div>';
+    if (vm.weather && vm.weather.ok) {
+      html += '<div class="wx-temp" id="wx-temp">' + esc(vm.weather.temperature) + '<span class="wx-unit"> &deg;C</span></div>';
+      html += '<div class="wx-cond" id="wx-cond">' + esc(weatherText(vm.weather.weather_code)) + '</div>';
     } else {
       html += '<div class="wx-temp" id="wx-temp">--<span class="wx-unit"> &deg;C</span></div>';
       html += '<div class="wx-cond" id="wx-cond">Cargando clima...</div>';
     }
     html += '</div>';
     html += '<div class="wx-right">';
-    if (state.weather && state.weather.ok) {
-      html += '<div class="wx-meta" id="wx-meta">Sensaci&oacute;n: <span style="color:#F4F7FB;">' + esc(state.weather.apparent) + ' &deg;C</span><br/>';
-      html += 'Humedad: <span style="color:#F4F7FB;">' + esc(state.weather.humidity) + '%</span><br/>';
-      html += 'Viento: <span style="color:#F4F7FB;">' + esc(state.weather.wind) + ' km/h</span></div>';
+    if (vm.weather && vm.weather.ok) {
+      html += '<div class="wx-meta" id="wx-meta">Sensaci&oacute;n: <span style="color:#F4F7FB;">' + esc(vm.weather.apparent) + ' &deg;C</span><br/>';
+      html += 'Humedad: <span style="color:#F4F7FB;">' + esc(vm.weather.humidity) + '%</span><br/>';
+      html += 'Viento: <span style="color:#F4F7FB;">' + esc(vm.weather.wind) + ' km/h</span></div>';
     } else {
       html += '<div class="wx-meta" id="wx-meta">Esperando datos...</div>';
     }
@@ -314,65 +420,41 @@
 
     html += '<div class="card interior-card">';
     html += '<div class="in-label">Interior</div>';
-    html += '<div class="in-temp" id="in-temp">' + esc(temp ? temp.state : '--') + '<span class="wx-unit"> &deg;C</span></div>';
+    html += '<div class="in-temp" id="in-temp">' + esc(vm.interiorTemp) + '<span class="wx-unit"> &deg;C</span></div>';
     html += '<div class="in-row">';
-    html += '<div class="in-box"><div class="in-box-label">Humedad</div><div class="in-box-val" id="in-hum">' + esc(hum ? hum.state : '--') + '%</div></div>';
-    html += '<div class="in-box last"><div class="in-box-label">Dispositivos</div><div class="in-box-val" id="in-dev">' + state.states.length + '</div></div>';
+    html += '<div class="in-box"><div class="in-box-label">Humedad</div><div class="in-box-val" id="in-hum">' + esc(vm.interiorHumidity) + '%</div></div>';
+    html += '<div class="in-box last"><div class="in-box-label">Dispositivos</div><div class="in-box-val" id="in-dev">' + vm.deviceCount + '</div></div>';
     html += '</div></div>';
     html += '</div>';
 
     // Rooms
     html += '<div class="rooms">';
-    var rooms = [
-      {name:'Sala', cls:'sala', img:'assets/images/sala.jpg'},
-      {name:'Cocina', cls:'cocina', img:'assets/images/cocina.jpg'},
-      {name:'Recamara', cls:'recamara', img:'assets/images/recamara.jpg'},
-      {name:'Exterior', cls:'exterior', img:'assets/images/exterior.jpg'}
-    ];
-    var r, ents, onCount, main, pct;
-    for (r=0;r<rooms.length;r++) {
-      ents = roomEntities(rooms[r].name);
-      onCount = countOn(ents);
-      main = ents.length ? ents[0] : null;
-      pct = 0;
-      if (main && main.attributes && main.attributes.brightness !== undefined && main.attributes.brightness !== null) {
-        pct = Math.round((main.attributes.brightness / 255) * 100);
-        state.brightness[main.entity_id] = pct;
-      } else if (main && state.brightness[main.entity_id] !== undefined) {
-        pct = state.brightness[main.entity_id];
-        if (isOn(main) && pct === 0) { pct = 100; state.brightness[main.entity_id] = pct; }
-        if (!isOn(main)) { pct = 0; state.brightness[main.entity_id] = 0; }
-      } else if (main && isOn(main)) {
-        pct = 100;
-        state.brightness[main.entity_id] = 100;
-      } else if (main) {
-        pct = 0;
-        state.brightness[main.entity_id] = 0;
-      }
-      html += '<div class="card room-card' + (r===3?' last':'') + '">';
-      html += '<div class="room-photo ' + rooms[r].cls + '" style="background-image:url(\'' + esc(rooms[r].img) + '\'); background-size:cover; background-position:center;">';
-      html += '<div class="room-photo-label">' + esc(rooms[r].name) + '</div></div>';
+    for (var r=0; r<vm.rooms.length; r++) {
+      var rm = vm.rooms[r];
+      html += '<div class="card room-card' + (rm.index === vm.rooms.length-1 ? ' last' : '') + '">';
+      html += '<div class="room-photo ' + rm.cls + '" style="background-image:url(\'' + esc(rm.img) + '\'); background-size:cover; background-position:center;">';
+      html += '<div class="room-photo-label">' + esc(rm.name) + '</div></div>';
       html += '<div class="room-body">';
-      if (!ents.length) {
-        html += '<div class="room-status" id="room-status-' + r + '"><span class="dot dot-off"></span>Sin entidad (demo visual)</div>';
+      if (!rm.hasEntities) {
+        html += '<div class="room-status" id="room-status-' + rm.index + '"><span class="dot dot-off"></span>Sin entidad (demo visual)</div>';
         html += '<div class="room-controls">';
         html += '<div class="toggle-row">';
         html += '<a href="javascript:void(0);" class="toggle" data-demo-toggle="1"><span class="toggle-knob"></span></a>';
-        html += '<div class="brightness-label"><span id="bval-' + r + '">0%</span></div>';
+        html += '<div class="brightness-label"><span id="bval-' + rm.index + '">0%</span></div>';
         html += '</div>';
         html += '<div class="slider-row">';
-        html += '<input class="bright-slider" id="slider-' + r + '" type="range" min="0" max="100" value="0" data-demo-slider="1" />';
+        html += '<input class="bright-slider" id="slider-' + rm.index + '" type="range" min="0" max="100" value="0" data-demo-slider="1" />';
         html += '</div>';
         html += '</div>';
       } else {
-        html += '<div class="room-status" id="room-status-' + r + '"><span class="dot ' + (onCount>0?'dot-on':'dot-off') + '"></span>' + (onCount>0 ? 'Encendido' : 'Apagado') + '</div>';
+        html += '<div class="room-status" id="room-status-' + rm.index + '"><span class="dot ' + (rm.onCount>0?'dot-on':'dot-off') + '"></span>' + (rm.onCount>0 ? 'Encendido' : 'Apagado') + '</div>';
         html += '<div class="room-controls">';
         html += '<div class="toggle-row">';
-        html += '<a href="javascript:void(0);" class="toggle ' + (isOn(main)?'on':'') + '" id="toggle-' + r + '" data-toggle="' + esc(main.entity_id) + '"><span class="toggle-knob"></span></a>';
-        html += '<div class="brightness-label"><span id="bval-' + r + '">' + pct + '%</span></div>';
+        html += '<a href="javascript:void(0);" class="toggle ' + (rm.mainIsOn?'on':'') + '" id="toggle-' + rm.index + '" data-toggle="' + esc(rm.mainEntityId) + '"><span class="toggle-knob"></span></a>';
+        html += '<div class="brightness-label"><span id="bval-' + rm.index + '">' + rm.brightness + '%</span></div>';
         html += '</div>';
         html += '<div class="slider-row">';
-        html += '<input class="bright-slider" id="slider-' + r + '" type="range" min="0" max="100" value="' + pct + '" data-brightness="' + esc(main.entity_id) + '" data-bval="bval-' + r + '" />';
+        html += '<input class="bright-slider" id="slider-' + rm.index + '" type="range" min="0" max="100" value="' + rm.brightness + '" data-brightness="' + esc(rm.mainEntityId) + '" data-bval="bval-' + rm.index + '" />';
         html += '</div>';
         html += '</div>';
       }
@@ -385,35 +467,40 @@
     // Climatizacion
     html += '<div class="card module">';
     html += '<div class="module-title"><span>&#9678;</span>Climatizaci&oacute;n</div>';
-    html += '<div class="climate-temp">' + esc(temp ? temp.state : '--') + ' &deg;C</div>';
+    html += '<div class="climate-temp">' + esc(vm.climate.currentTemp) + ' &deg;C</div>';
     html += '<div class="climate-label">Temperatura actual</div>';
-    html += '<div class="climate-controls"><a class="circle-btn" href="#" data-action="temp-down">&minus;</a><span class="climate-target">' + state.targetTemp + '</span><a class="circle-btn" href="#" data-action="temp-up">+</a></div>';
+    html += '<div class="climate-controls"><a class="circle-btn" href="#" data-action="temp-down">&minus;</a><span class="climate-target">' + vm.climate.targetTemp + '</span><a class="circle-btn" href="#" data-action="temp-up">+</a></div>';
     html += '<div class="climate-mode">&#9679; Modo autom&aacute;tico</div>';
     html += '</div>';
 
     // Energia
     html += '<div class="card module">';
     html += '<div class="module-title"><span>&#9889;</span>Energ&iacute;a</div>';
-    html += '<div class="energy-val">-- <span class="energy-unit">kWh</span></div>';
-    html += '<div class="energy-compare">Sin medidor configurado</div>';
+    html += '<div class="energy-val">' + esc(vm.energy.value) + ' <span class="energy-unit">' + esc(vm.energy.unit) + '</span></div>';
+    html += '<div class="energy-compare">' + esc(vm.energy.compare) + '</div>';
     html += '<div class="bars">';
-    html += '<div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div><div class="bar b5"></div><div class="bar b6"></div><div class="bar b7"></div><div class="bar b8"></div>';
+    for (var bi=0; bi<vm.energy.bars.length; bi++) {
+      var h = vm.energy.bars[bi];
+      var mt = 52 - h;
+      var extra = (bi === vm.energy.bars.length-1) ? 'background:#00CFFF;' : '';
+      html += '<div class="bar" style="height:' + h + 'px;margin-top:' + mt + 'px;' + extra + '"></div>';
+    }
     html += '</div></div>';
 
     // Seguridad
     html += '<div class="card module">';
     html += '<div class="module-title"><span>&#128274;</span>Seguridad</div>';
-    if (sec.length === 0) {
+    if (!vm.security.configured) {
       html += '<div class="sec-row"><span class="sec-name">Alarma</span><span class="sec-val sec-warn">Sin configurar</span></div>';
       html += '<div class="sec-row"><span class="sec-name">Puerta principal</span><span class="sec-val muted">--</span></div>';
       html += '<div class="sec-row"><span class="sec-name">Movimiento</span><span class="sec-val muted">--</span></div>';
       html += '<div class="sec-row last"><span class="sec-name">Sensores</span><span class="sec-val muted">0</span></div>';
     } else {
-      var onSec = 0, i;
-      for (i=0;i<sec.length;i++){ if (isOn(sec[i]) || sec[i].state==='unlocked' || sec[i].state==='open') onSec++; }
-      html += '<div class="sec-row"><span class="sec-name">Alarma</span><span class="sec-val ' + (onSec?'sec-warn':'sec-ok') + '">' + (onSec?'Atenci\u00f3n':'Normal') + '</span></div>';
-      html += '<div class="sec-row"><span class="sec-name">Dispositivos</span><span class="sec-val" style="color:#F4F7FB;">' + sec.length + '</span></div>';
-      html += '<div class="sec-row"><span class="sec-name">Activos/alerta</span><span class="sec-val ' + (onSec?'sec-warn':'sec-ok') + '">' + onSec + '</span></div>';
+      var alertClass = vm.security.activeAlerts ? 'sec-warn' : 'sec-ok';
+      var alertText = vm.security.activeAlerts ? 'Atenci\u00f3n' : 'Normal';
+      html += '<div class="sec-row"><span class="sec-name">Alarma</span><span class="sec-val ' + alertClass + '">' + alertText + '</span></div>';
+      html += '<div class="sec-row"><span class="sec-name">Dispositivos</span><span class="sec-val" style="color:#F4F7FB;">' + vm.security.deviceCount + '</span></div>';
+      html += '<div class="sec-row"><span class="sec-name">Activos/alerta</span><span class="sec-val ' + alertClass + '">' + vm.security.activeAlerts + '</span></div>';
       html += '<div class="sec-row last"><span class="sec-name">HA</span><span class="sec-val sec-ok">Conectado</span></div>';
     }
     html += '</div>';
@@ -422,41 +509,20 @@
     html += '<div class="card module last">';
     html += '<div class="module-title"><span>&#10024;</span>Escenas r&aacute;pidas</div>';
     html += '<div class="scenes-grid">';
-    var sceneDefs = [
-      {label:'Noche', cls:'moon', icon:'&#9790;', key:'noche'},
-      {label:'D\u00eda', cls:'sun', icon:'&#9788;', key:'dia'},
-      {label:'Cine', cls:'film', icon:'&#9654;', key:'cine'},
-      {label:'Salir', cls:'out', icon:'&#10140;', key:'salir'}
-    ];
-    var si, sd, matched;
-    for (si=0; si<sceneDefs.length; si++) {
-      sd = sceneDefs[si];
-      matched = null;
-      for (var k=0;k<scenes.length;k++) {
-        var sn = (scenes[k].entity_id + ' ' + friendly(scenes[k])).toLowerCase();
-        if (sn.indexOf(sd.key) !== -1) { matched = scenes[k]; break; }
-      }
-      if (!matched && scenes[si]) { /* no auto-map by index to avoid wrong trigger */ }
-      html += '<a href="javascript:void(0);" class="scene-btn' + ((si%2===1)?' r':'') + '" ' + (matched ? ('data-scene="' + esc(matched.entity_id) + '"') : '') + '>';
-      html += '<div class="scene-ic ' + sd.cls + '">' + sd.icon + '</div>';
-      html += '<div class="scene-lbl">' + esc(sd.label) + '</div></a>';
+    for (var si=0; si<vm.scenes.length; si++) {
+      var sc = vm.scenes[si];
+      html += '<a href="javascript:void(0);" class="scene-btn' + (sc.isLast ? ' r' : '') + '" ' + (sc.entityId ? ('data-scene="' + esc(sc.entityId) + '"') : '') + '>';
+      html += '<div class="scene-ic ' + sc.cls + '">' + sc.icon + '</div>';
+      html += '<div class="scene-lbl">' + esc(sc.label) + '</div></a>';
     }
     html += '</div></div>';
     html += '</div>';
 
     // Quick access bar
     html += '<div class="quickbar">';
-    var qa = [
-      {icon:'&#128161;', label:'Luces', page:'iluminacion'},
-      {icon:'&#128268;', label:'Contactos', page:'ambientes'},
-      {icon:'&#9638;', label:'Persianas', page:'ambientes'},
-      {icon:'&#10052;', label:'Ventilaci\u00f3n', page:'clima'},
-      {icon:'&#9752;', label:'Riego', page:'ambientes'},
-      {icon:'&#128274;', label:'Cerraduras', page:'seguridad'},
-      {icon:'&#8943;', label:'M\u00e1s', page:'configuracion'}
-    ];
-    for (var qi=0; qi<qa.length; qi++) {
-      html += '<a class="quick-item" href="#" data-page="' + qa[qi].page + '"><div class="quick-ic">' + qa[qi].icon + '</div><div class="quick-lbl">' + qa[qi].label + '</div></a>';
+    for (var qi=0; qi<vm.quickAccess.length; qi++) {
+      var qa = vm.quickAccess[qi];
+      html += '<a class="quick-item" href="#" data-page="' + qa.page + '"><div class="quick-ic">' + qa.icon + '</div><div class="quick-lbl">' + qa.label + '</div></a>';
     }
     html += '</div>';
 
@@ -467,92 +533,53 @@
     return '<div class="card card-pad" style="margin:8px;"><div class="card-title">' + esc(title) + '</div><div class="muted">' + esc(msg) + '</div></div>';
   }
 
-  function updateHome() {
+  function updateHome(vm) {
     try {
-    var temp = getTemp();
-    var hum = getHumidity();
-    var sub = $('page-subtitle');
-    if (sub) { sub.innerHTML = state.connected ? ('Control y monitoreo de tu hogar \u2014 ' + state.states.length + ' entidades') : 'Control y monitoreo de tu hogar'; }
+      var sub = $('page-subtitle');
+      if (sub) { sub.innerHTML = state.connected ? ('Control y monitoreo de tu hogar \u2014 ' + state.states.length + ' entidades') : 'Control y monitoreo de tu hogar'; }
 
-    if ($('wx-temp')) { $('wx-temp').innerHTML = (state.weather && state.weather.ok ? esc(state.weather.temperature) : '--') + '<span class="wx-unit"> &deg;C</span>'; }
-    if ($('wx-cond')) { $('wx-cond').innerHTML = (state.weather && state.weather.ok ? esc(weatherText(state.weather.weather_code)) : 'Cargando clima...'); }
-    if ($('wx-meta')) {
-      if (state.weather && state.weather.ok) {
-        $('wx-meta').innerHTML = 'Sensaci&oacute;n: <span style="color:#F4F7FB;">' + esc(state.weather.apparent) + ' &deg;C</span><br/>' +
-          'Humedad: <span style="color:#F4F7FB;">' + esc(state.weather.humidity) + '%</span><br/>' +
-          'Viento: <span style="color:#F4F7FB;">' + esc(state.weather.wind) + ' km/h</span>';
+      if ($('wx-temp')) { $('wx-temp').innerHTML = (vm.weather && vm.weather.ok ? esc(vm.weather.temperature) : '--') + '<span class="wx-unit"> &deg;C</span>'; }
+      if ($('wx-cond')) { $('wx-cond').innerHTML = (vm.weather && vm.weather.ok ? esc(weatherText(vm.weather.weather_code)) : 'Cargando clima...'); }
+      if ($('wx-meta')) {
+        if (vm.weather && vm.weather.ok) {
+          $('wx-meta').innerHTML = 'Sensaci&oacute;n: <span style="color:#F4F7FB;">' + esc(vm.weather.apparent) + ' &deg;C</span><br/>' +
+            'Humedad: <span style="color:#F4F7FB;">' + esc(vm.weather.humidity) + '%</span><br/>' +
+            'Viento: <span style="color:#F4F7FB;">' + esc(vm.weather.wind) + ' km/h</span>';
+        }
       }
-    }
-    // update weather image only if changed
-    if ($('wx-photo') && state.weather && state.weather.ok) {
-      var newSrc = weatherImage(state.weather.weather_code);
-      var cur = $('wx-photo').getAttribute('data-src') || '';
-      if (cur !== newSrc) {
-        $('wx-photo').setAttribute('data-src', newSrc);
-        $('wx-photo').style.backgroundImage = "url('" + newSrc + "')";
+      // update weather image only if changed
+      if ($('wx-photo') && vm.weather && vm.weather.ok) {
+        var newSrc = weatherImage(vm.weather.weather_code);
+        var cur = $('wx-photo').getAttribute('data-src') || '';
+        if (cur !== newSrc) {
+          $('wx-photo').setAttribute('data-src', newSrc);
+          $('wx-photo').style.backgroundImage = "url('" + newSrc + "')";
+        }
       }
-    }
-    if ($('in-temp')) { $('in-temp').innerHTML = esc(temp ? temp.state : '--') + '<span class="wx-unit"> &deg;C</span>'; }
-    if ($('in-hum')) { $('in-hum').innerHTML = esc(hum ? hum.state : '--') + '%'; }
-    if ($('in-dev')) { $('in-dev').innerHTML = String(state.states.length); }
+      if ($('in-temp')) { $('in-temp').innerHTML = esc(vm.interiorTemp) + '<span class="wx-unit"> &deg;C</span>'; }
+      if ($('in-hum')) { $('in-hum').innerHTML = esc(vm.interiorHumidity) + '%'; }
+      if ($('in-dev')) { $('in-dev').innerHTML = String(vm.deviceCount); }
 
-    // rooms
-    var rooms = ['Sala','Cocina','Recamara','Exterior'];
-    var r, ents, onCount, main, pct;
-    for (r=0;r<rooms.length;r++) {
-      ents = roomEntities(rooms[r]);
-      onCount = countOn(ents);
-      main = ents.length ? ents[0] : null;
-      pct = 0;
-      if (main && main.attributes && main.attributes.brightness !== undefined && main.attributes.brightness !== null) {
-        pct = Math.round((main.attributes.brightness / 255) * 100);
-        state.brightness[main.entity_id] = pct;
-      } else if (main && state.brightness[main.entity_id] !== undefined) {
-        pct = state.brightness[main.entity_id];
-        if (isOn(main) && pct === 0) { pct = 100; state.brightness[main.entity_id] = pct; }
-        if (!isOn(main)) { pct = 0; state.brightness[main.entity_id] = 0; }
-      } else if (main && isOn(main)) { pct = 100; state.brightness[main.entity_id] = 100; }
-      else if (main) { pct = 0; state.brightness[main.entity_id] = 0; }
-
-      if ($('room-status-' + r)) {
-        if (!ents.length) { $('room-status-' + r).innerHTML = '<span class="dot dot-off"></span>Sin entidad (demo visual)'; }
-        else { $('room-status-' + r).innerHTML = '<span class="dot ' + (onCount>0?'dot-on':'dot-off') + '"></span>' + (onCount>0 ? 'Encendido' : 'Apagado'); }
+      // rooms
+      for (var r=0; r<vm.rooms.length; r++) {
+        var rm = vm.rooms[r];
+        if ($('room-status-' + r)) {
+          if (!rm.hasEntities) { $('room-status-' + r).innerHTML = '<span class="dot dot-off"></span>Sin entidad (demo visual)'; }
+          else { $('room-status-' + r).innerHTML = '<span class="dot ' + (rm.onCount>0?'dot-on':'dot-off') + '"></span>' + (rm.onCount>0 ? 'Encendido' : 'Apagado'); }
+        }
+        if ($('toggle-' + r) && rm.mainEntityId) {
+          $('toggle-' + r).className = 'toggle ' + (rm.mainIsOn ? 'on' : '');
+        }
+        if ($('bval-' + r)) { $('bval-' + r).innerHTML = rm.brightness + '%'; }
+        if ($('slider-' + r) && rm.mainEntityId) {
+          var ae = null;
+          try { ae = document.activeElement; } catch (e2) { ae = null; }
+          if (ae !== $('slider-' + r)) { $('slider-' + r).value = rm.brightness; }
+        }
       }
-      if ($('toggle-' + r) && main) {
-        $('toggle-' + r).className = 'toggle ' + (isOn(main) ? 'on' : '');
-      }
-      if ($('bval-' + r)) { $('bval-' + r).innerHTML = pct + '%'; }
-      if ($('slider-' + r) && main) {
-        // only update slider if not actively being dragged (best effort)
-        var ae = null;
-        try { ae = document.activeElement; } catch (e2) { ae = null; }
-        if (ae !== $('slider-' + r)) { $('slider-' + r).value = pct; }
-      }
-    }
     } catch (e) {
       var sub2 = $('page-subtitle');
       if (sub2) { sub2.innerHTML = 'Error UI: ' + (e && e.message ? e.message : e); }
-    }
-  }
-
-  function bindDynamic() {
-    var content = $('content');
-    if (!content) return;
-    var toggles = content.getElementsByTagName('a');
-    var i;
-    for (i = 0; i < toggles.length; i++) {
-      (function (el) {
-        var tid = el.getAttribute('data-toggle');
-        var scene = el.getAttribute('data-scene');
-        var demo = el.getAttribute('data-demo-toggle');
-        if (tid) {
-          el.onclick = function (ev) { ev = ev || window.event; if (ev.preventDefault) ev.preventDefault(); toggleEntity(tid); return false; };
-        } else if (scene) {
-          el.onclick = function (ev) { ev = ev || window.event; if (ev.preventDefault) ev.preventDefault(); activateScene(scene); return false; };
-        } else if (demo) {
-          el.onclick = function (ev) { ev = ev || window.event; if (ev.preventDefault) ev.preventDefault(); if (el.className.indexOf('on') !== -1) { el.className = 'toggle'; } else { el.className = 'toggle on'; } return false; };
-        }
-      }(toggles[i]));
     }
   }
 
@@ -560,30 +587,77 @@
     var content = $('content');
     var sub = $('page-subtitle');
     if (!content) return;
+
     if (state.page === 'inicio') {
-      content.innerHTML = renderHome();
+      var vm = buildHomeViewModel();
+      content.innerHTML = renderHome(vm);
       state.renderedPage = 'inicio';
-      bindDynamic();
+      updateHome(vm);
     } else {
       content.innerHTML = renderSimplePage(findLabel(state.page), 'Secci\u00f3n en construcci\u00f3n. La base y el backend ya est\u00e1n listos.');
       state.renderedPage = state.page;
-      bindDynamic();
     }
     if (sub) {
       sub.innerHTML = state.connected ? ('Control y monitoreo de tu hogar \u2014 ' + state.states.length + ' entidades') : 'Control y monitoreo de tu hogar';
     }
   }
 
+  // --- Polling with backoff (parallel, resilient) ---
+  function schedulePoll(delay) {
+    if (!state.pollingActive) return;
+    window.setTimeout(poll, delay);
+  }
+
   function poll() {
+    if (!state.pollingActive) return;
+
+    // Quick health check first
     xhrGet('/api/health', function (ok, data) {
-      if (!ok || !data || !data.ok) { state.connected = false; setStatus(false,'Sin backend'); render(); return; }
-      xhrGet('/api/ha/states', function (ok2, data2) {
-        if (ok2 && data2 && data2.length !== undefined) { state.connected = true; state.states = data2; setStatus(true,'Conectado'); }
-        else { state.connected = false; setStatus(false,'HA sin respuesta'); }
-        xhrGet('/api/weather', function (ok3, data3) {
-          if (ok3 && data3 && data3.ok) { state.weather = data3; }
+      if (!ok || !data || !data.ok) {
+        state.connected = false;
+        setStatus(false, 'Sin backend');
+        render();
+        state.pollBackoff = Math.min(state.pollBackoff * 2, 60000);
+        schedulePoll(state.pollBackoff);
+        return;
+      }
+
+      // Backend OK - fetch states and weather in parallel
+      var pending = 2;
+      var statesOk = false;
+      var weatherOk = false;
+
+      function checkDone() {
+        pending--;
+        if (pending === 0) {
+          if (statesOk) {
+            state.connected = true;
+            setStatus(true, 'Conectado');
+            state.pollBackoff = 5000;
+          } else {
+            state.connected = false;
+            setStatus(false, 'HA sin respuesta');
+            state.pollBackoff = Math.min(state.pollBackoff * 2, 60000);
+          }
           render();
-        });
+          schedulePoll(state.pollBackoff);
+        }
+      }
+
+      // Fetch states
+      xhrGet('/api/ha/states', function (ok2, data2) {
+        if (ok2 && data2 && data2.length !== undefined) {
+          state.states = data2;
+          statesOk = true;
+        }
+        checkDone();
+      });
+
+      // Fetch weather
+      xhrGet('/api/weather', function (ok3, data3) {
+        if (ok3 && data3 && data3.ok) { state.weather = data3; }
+        weatherOk = true;
+        checkDone();
       });
     });
   }
@@ -599,6 +673,18 @@
     for (i=0;i<imgs.length;i++) { var im = new Image(); im.src = imgs[i]; }
   }
 
+  function loadConfig(cb) {
+    xhrGet('/api/config', function (ok, data) {
+      if (ok && data) {
+        state.config = data;
+      }
+      // Config loaded (or failed), start polling with small delay to avoid burst
+      state.pollingActive = true;
+      window.setTimeout(poll, 500);
+      if (cb) { cb(); }
+    });
+  }
+
   function init() {
     preloadImages();
     updateClock();
@@ -606,9 +692,10 @@
     bindNav();
     bindActions();
     setStatus(false, 'Conectando...');
-    setActivePage('inicio');
-    poll();
-    window.setInterval(poll, 5000);
+    // Load config first, then render initial page
+    loadConfig(function () {
+      setActivePage('inicio');
+    });
   }
 
   if (window.addEventListener) { window.addEventListener('load', init); }

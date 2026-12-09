@@ -1,0 +1,47 @@
+{
+  "rooms": [
+    {
+      "name": "Sala",
+      "key": "sala",
+      "image": "assets/images/sala.jpg",
+      "fallbackColor": "#6a5a45",
+      "entityKeywords": ["sala", "living", "salon"]
+    },
+    {
+      "name": "Cocina",
+      "key": "cocina",
+      "image": "assets/images/cocina.jpg",
+      "fallbackColor": "#7a7268",
+      "entityKeywords": ["cocina", "kitchen"]
+    },
+    {
+      "name": "Recamara",
+      "key": "recamara",
+      "image": "assets/images/recamara.jpg",
+      "fallbackColor": "#5a6475",
+      "entityKeywords": ["recamara", "bedroom", "habitacion", "cuarto"]
+    },
+    {
+      "name": "Exterior",
+      "key": "exterior",
+      "image": "assets/images/exterior.jpg",
+      "fallbackColor": "#4f6a58",
+      "entityKeywords": ["exterior", "outside", "jardin", "garden", "patio", "entrada"]
+    }
+  ],
+  "quickAccess": [
+    { "icon": "&#128161;", "label": "Luces", "page": "iluminacion" },
+    { "icon": "&#128268;", "label": "Contactos", "page": "ambientes" },
+    { "icon": "&#9638;", "label": "Persianas", "page": "ambientes" },
+    { "icon": "&#10052;", "label": "Ventilaci\u00f3n", "page": "clima" },
+    { "icon": "&#9752;", "label": "Riego", "page": "ambientes" },
+    { "icon": "&#128274;", "label": "Cerraduras", "page": "seguridad" },
+    { "icon": "&#8943;", "label": "M\u00e1s", "page": "configuracion" }
+  ],
+  "sceneDefs": [
+    { "label": "Noche", "cls": "moon", "icon": "&#9790;", "key": "noche" },
+    { "label": "D\u00eda", "cls": "sun", "icon": "&#9788;", "key": "dia" },
+    { "label": "Cine", "cls": "film", "icon": "&#9654;", "key": "cine" },
+    { "label": "Salir", "cls": "out", "icon": "&#10140;", "key": "salir" }
+  ]
+}

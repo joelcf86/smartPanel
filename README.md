@@ -79,14 +79,24 @@ cp .env.example .env
 2. Variables importantes (ejemplo):
 
 ```env
-HA_URL=http://127.0.0.1:8123
+# SmartPanel Backend
+SMARTPANEL_BIND=0.0.0.0
+SMARTPANEL_HTTP_PORT=8080
+
+# Home Assistant
+HA_BASE_URL=http://127.0.0.1:8123
 HA_TOKEN=TU_TOKEN_LARGO_DE_HOME_ASSISTANT
-SMARTPANEL_PORT=8080
+
+# Clima (Open-Meteo, sin API key)
+WEATHER_LATITUDE=28.6353
+WEATHER_LONGITUDE=-106.0889
+WEATHER_TIMEZONE=America/Chihuahua
+WEATHER_CITY=Chihuahua
 ```
 
-3. En Home Assistant crea un **Long-Lived Access Token** y colócalo en `.env`.
+3. En Home Assistant crea un **Long-Lived Access Token** (Perfil > Tokens de acceso de larga duración) y colócalo en `.env`.
 
-> **Seguridad:** no subas `.env` al repositorio. El token de Home Assistant debe mantenerse privado.
+> **Seguridad:** no subas `.env` al repositorio. El token de Home Assistant debe mantenerse privado. El archivo `.env` está en `.gitignore`.
 
 ## Ejecución (desarrollo/prueba)
 
@@ -114,10 +124,11 @@ sudo journalctl -u smartpanel.service -f
 ## API local (backend)
 
 - `GET /api/health` – estado del backend
+- `GET /api/config` – configuración del frontend (habitaciones, accesos rápidos, escenas)
 - `GET /api/ha/states` – estados de entidades (proxy a HA)
 - `GET /api/ha/state/<entity_id>` – estado de una entidad
-- `POST /api/ha/services/<domain>/<service>` – ejecutar servicio en HA
-- `GET /api/weather` – clima actual (Chihuahua)
+- `POST /api/ha/services/<domain>/<service>` – ejecutar servicio en HA (requiere header `X-SmartPanel: 1` o Origin válido)
+- `GET /api/weather` – clima actual (configurable via `.env`)
 
 ## Compatibilidad iOS 9 (importante)
 

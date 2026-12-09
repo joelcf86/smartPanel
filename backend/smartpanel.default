@@ -1,0 +1,13 @@
+# SmartPanel systemd service environment overrides
+# Copy to /etc/default/smartpanel and adjust as needed
+# Then: sudo systemctl daemon-reload && sudo systemctl restart smartpanel
+
+# User to run the service as (default: pi)
+# SMARTPANEL_USER=pi
+
+# Additional Python path if needed
+# PYTHONPATH=/opt/smartpanel/lib
+
+# Uncomment to enable debug logging
+# PYTHONUNBUFFERED=1
+# SMARTPANEL_DEBUG=1

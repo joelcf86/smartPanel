@@ -5,12 +5,16 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# User can be overridden at install time: systemctl edit smartpanel.service
+# Or set SMARTPANEL_USER in /etc/default/smartpanel
 User=pi
 WorkingDirectory=/opt/smartpanel
 ExecStart=/usr/bin/python3 /opt/smartpanel/backend/server.py
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1
+# Load extra environment from /etc/default/smartpanel if present
+EnvironmentFile=-/etc/default/smartpanel
 
 [Install]
 WantedBy=multi-user.target
